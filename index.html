@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Młynarska 2, Wrocław — 3D Miniature PoC</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body>
+    <div id="app">
+      <div id="map" role="application" aria-label="3D neighborhood miniature of Młynarska 2, Wrocław">
+        <canvas id="gl"></canvas>
+        <canvas id="labels"></canvas>
+      </div>
+
+      <aside id="controls" aria-label="Scene controls">
+        <button id="btn-pan" class="toggle-btn" title="Pan mode (drag to move, or use Right-drag / WASD / Arrow keys)" aria-label="Toggle pan mode">✋</button>
+        <div class="divider"></div>
+        <button id="btn-zoom-in" title="Zoom in" aria-label="Zoom in">+</button>
+        <button id="btn-zoom-out" title="Zoom out" aria-label="Zoom out">−</button>
+        <button id="btn-reset" title="Reset overview" aria-label="Reset overview">⌖</button>
+        <button id="btn-hero" title="Focus on Młynarska 2" aria-label="Focus on Młynarska 2">★</button>
+        <button id="btn-top" title="Toggle 2D top-down view" aria-label="Toggle 2D top-down view">2D</button>
+        <div class="divider"></div>
+        <button id="btn-day" class="mode-btn active" data-mode="day" title="Daylight">☀</button>
+        <button id="btn-dusk" class="mode-btn" data-mode="dusk" title="Dusk">◐</button>
+        <button id="btn-night" class="mode-btn" data-mode="night" title="Night">☾</button>
+        <div class="divider"></div>
+        <button id="btn-labels" class="toggle-btn active" title="Toggle labels" aria-label="Toggle labels">Aa</button>
+        <button id="btn-motion" class="toggle-btn active" title="Pause / Resume movement" aria-label="Pause or resume movement">⏸</button>
+      </aside>
+
+      <div id="tooltip" hidden></div>
+
+      <footer id="bottombar">
+        <div class="attribution">
+          Data: © OpenStreetMap contributors (ODbL)
+        </div>
+      </footer>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

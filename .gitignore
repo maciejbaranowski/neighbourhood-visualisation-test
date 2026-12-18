@@ -1,0 +1,17 @@
+# Dependencies & build output
+node_modules/
+dist/
+
+# Large raw downloaded GIS archives (not needed to build or run the site)
+data-raw/
+__pycache__/
+*.pyc
+
+# Local / env / editor files
+.env
+.env.*
+*.local
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
