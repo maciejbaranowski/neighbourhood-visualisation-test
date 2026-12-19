@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { BuildingData, LightingMode, PointXZ } from './types';
 import { createRoofTextureSet, seededRand, type FacadeTextureSet } from './textures';
+import { getCarArchetypes, pickCarKind } from './vehicles';
 
 export interface BuiltHero {
   group: THREE.Group;
@@ -77,13 +78,34 @@ function cfgTex(canvas: HTMLCanvasElement, isColor: boolean): THREE.CanvasTextur
 }
 
 /**
- * Generates a photorealistic-style 1024x1024 PBR facade texture set directly inspired by
- * the real Młynarska 2 (Nowe Miasto Różanka, ATAL / Biuro Projektów Maćków) reference photos:
- * - 'brick': warm terracotta-brown running-bond brick, light mortar, tall dark-framed French
- *   windows, recessed off-white loggias & dark vertical steel picket railings.
- * - 'plaster': off-white / light warm-grey smooth plaster, dark-anthracite balcony fascias,
- *   tall dark-framed French windows & vertical steel picket railings.
- * - 'plinth': dark charcoal/anthracite ground-floor base with commercial storefront glazing.
+ * Generates a tileable light cream/beige paved terrace texture for the 3F south & 5F NW roofs.
+ */
+function createTerracePavingTex(): THREE.CanvasTexture {
+  const S = 256;
+  const c = document.createElement('canvas');
+  c.width = S;
+  c.height = S;
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = '#ddd7c9';
+  ctx.fillRect(0, 0, S, S);
+  const rand = seededRand(707);
+  const tile = 32;
+  for (let y = 0; y < S; y += tile) {
+    for (let x = 0; x < S; x += tile) {
+      const shade = 212 + Math.round((rand() - 0.5) * 16);
+      ctx.fillStyle = `rgb(${shade},${shade - 5},${shade - 13})`;
+      ctx.fillRect(x + 1, y + 1, tile - 2, tile - 2);
+      ctx.strokeStyle = 'rgba(90,85,78,0.22)';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(x + 0.5, y + 0.5, tile - 1, tile - 1);
+    }
+  }
+  return cfgTex(c, true);
+}
+
+/**
+ * Generates PBR facade texture sets directly matching real Młynarska 2
+ * (Nowe Miasto Różanka, etap VII – Młynarska, ATAL S.A. / Biuro Projektów Maćków).
  */
 function createMlynarska2FacadeSet(
   variant: 'brick' | 'plaster' | 'plinth',
@@ -109,7 +131,6 @@ function createMlynarska2FacadeSet(
   e.ctx.fillRect(0, 0, W, H);
 
   if (variant === 'plinth') {
-    // Readable dark-anthracite ground-floor commercial base (not crushed pure black!)
     m.ctx.fillStyle = '#444a53';
     m.ctx.fillRect(0, 0, W, H);
     b.ctx.fillStyle = '#a0a0a0';
@@ -117,7 +138,6 @@ function createMlynarska2FacadeSet(
     r.ctx.fillStyle = '#d4d4d4';
     r.ctx.fillRect(0, 0, W, H);
 
-    // Subtle panel joints
     for (let x = 0; x < W; x += 64) {
       m.ctx.fillStyle = 'rgba(0,0,0,0.22)';
       m.ctx.fillRect(x, 0, 2, H);
@@ -125,7 +145,6 @@ function createMlynarska2FacadeSet(
       b.ctx.fillRect(x, 0, 2, H);
     }
 
-    // Storefront glass bays & subtle retail signage fascia bands
     const bays = 4;
     const bw = W / bays;
     for (let i = 0; i < bays; i++) {
@@ -134,7 +153,6 @@ function createMlynarska2FacadeSet(
       const gy = 54;
       const gh = H - 60;
 
-      // Subtle retail fascia/signage bar above storefront glazing (matches real corner shop!)
       m.ctx.fillStyle = i === 1 ? '#2d7a47' : i === 2 ? '#b84239' : '#2e343c';
       m.ctx.fillRect(gx - 2, 22, gw + 4, 22);
       if (i === 1 || i === 2) {
@@ -142,17 +160,15 @@ function createMlynarska2FacadeSet(
         m.ctx.fillRect(gx + 14, 30, gw * 0.45, 6);
       }
 
-      // Dark frame
       m.ctx.fillStyle = '#1f242b';
       m.ctx.fillRect(gx - 4, gy - 4, gw + 8, gh + 4);
-      // Brighter reflective glass pane so storefronts read clearly in daylight
       const gg = m.ctx.createLinearGradient(gx, gy, gx + gw, gy + gh);
       gg.addColorStop(0, '#5a738a');
       gg.addColorStop(0.55, '#3b4e61');
       gg.addColorStop(1, '#263340');
       m.ctx.fillStyle = gg;
       m.ctx.fillRect(gx, gy, gw, gh);
-      // Glossy diagonal sky reflection
+
       m.ctx.fillStyle = 'rgba(225,238,252,0.24)';
       m.ctx.beginPath();
       m.ctx.moveTo(gx, gy);
@@ -162,7 +178,6 @@ function createMlynarska2FacadeSet(
       m.ctx.closePath();
       m.ctx.fill();
 
-      // Vertical mullion & door frame
       m.ctx.fillStyle = '#20242a';
       m.ctx.fillRect(gx + gw * 0.5 - 2, gy, 4, gh);
 
@@ -171,7 +186,6 @@ function createMlynarska2FacadeSet(
       r.ctx.fillStyle = '#282828';
       r.ctx.fillRect(gx, gy, gw, gh);
 
-      // Warm lit shop interior spill at night
       if (i === 0 || i === 1 || i === 3) {
         e.ctx.fillStyle = i === 1 ? '#ffe49e' : '#ffcf7a';
         e.ctx.fillRect(gx + 3, gy + 3, gw - 6, gh - 6);
@@ -187,7 +201,6 @@ function createMlynarska2FacadeSet(
   }
 
   if (variant === 'brick') {
-    // Light warm-grey mortar background
     m.ctx.fillStyle = '#c9beb2';
     m.ctx.fillRect(0, 0, W, H);
     b.ctx.fillStyle = '#707070';
@@ -195,19 +208,15 @@ function createMlynarska2FacadeSet(
     r.ctx.fillStyle = '#ececec';
     r.ctx.fillRect(0, 0, W, H);
 
-    // Running-bond warm reddish-brown terracotta brickwork
     const brickH = 16;
     const brickW = 48;
     const mortar = 2;
-    const rowsB = Math.ceil(H / brickH);
-    const colsB = Math.ceil(W / brickW) + 1;
-    for (let row = 0; row < rowsB; row++) {
+    for (let row = 0; row < Math.ceil(H / brickH); row++) {
       const y = row * brickH;
       const offset = (row % 2) * (brickW * 0.5);
-      for (let col = -1; col < colsB; col++) {
+      for (let col = -1; col <= Math.ceil(W / brickW); col++) {
         const x = col * brickW + offset;
         const t = rand();
-        // Authentic warm Wrocław terracotta-red brick palette matching polska-org.pl 11085822
         const rr = Math.round(166 + (t - 0.5) * 34);
         const gg = Math.round(108 + (t - 0.5) * 24);
         const bb = Math.round(86 + (t - 0.5) * 20);
@@ -220,7 +229,6 @@ function createMlynarska2FacadeSet(
       }
     }
   } else {
-    // Smooth off-white / very light warm-grey plaster (west & NW wing)
     m.ctx.fillStyle = '#e4e2dc';
     m.ctx.fillRect(0, 0, W, H);
     b.ctx.fillStyle = '#a8a8a8';
@@ -228,17 +236,14 @@ function createMlynarska2FacadeSet(
     r.ctx.fillStyle = '#e8e8e8';
     r.ctx.fillRect(0, 0, W, H);
 
-    // Fine plaster grain
     for (let i = 0; i < 9000; i++) {
       const gx = rand() * W;
       const gy = rand() * H;
-      const dark = rand() < 0.5;
-      m.ctx.fillStyle = dark ? 'rgba(40,38,34,0.025)' : 'rgba(255,255,255,0.035)';
+      m.ctx.fillStyle = rand() < 0.5 ? 'rgba(40,38,34,0.025)' : 'rgba(255,255,255,0.035)';
       m.ctx.fillRect(gx, gy, 3, 3);
     }
   }
 
-  // Strict vertical bay rhythm matching real Młynarska 2 (6 upper floors => repeat 4 rows nicely)
   const cols = 5;
   const rows = 4;
   const cellW = W / cols;
@@ -246,10 +251,9 @@ function createMlynarska2FacadeSet(
 
   const drawVerticalPickets = (x: number, y: number, w: number, h: number) => {
     m.ctx.fillStyle = '#242930';
-    m.ctx.fillRect(x, y, w, 5); // top rail
-    m.ctx.fillRect(x, y + h - 4, w, 4); // bottom rail
-    const spacing = 10;
-    for (let px = x; px <= x + w; px += spacing) {
+    m.ctx.fillRect(x, y, w, 5);
+    m.ctx.fillRect(x, y + h - 4, w, 4);
+    for (let px = x; px <= x + w; px += 10) {
       m.ctx.fillRect(px, y, 2.5, h);
     }
     b.ctx.fillStyle = '#d8d8d8';
@@ -260,24 +264,18 @@ function createMlynarska2FacadeSet(
     for (let c = 0; c < cols; c++) {
       const cellX = c * cellW;
       const cellY = row * cellH;
-      const isLoggia =
-        variant === 'brick'
-          ? c === 1 || c === 3
-          : c === 1 || c === 3;
+      const isLoggia = c === 1 || c === 3;
       const isWide = c === 0 || c === 2;
 
       if (isLoggia) {
         if (variant === 'brick') {
-          // Recessed loggia with bright off-white plastered interior walls!
           const lx = cellX + cellW * 0.08;
           const ly = cellY + cellH * 0.09;
           const lw = cellW * 0.84;
           const lh = cellH * 0.84;
 
-          // Off-white interior reveal
           m.ctx.fillStyle = '#e6e2da';
           m.ctx.fillRect(lx, ly, lw, lh);
-          // Deep shadow at top & left side of recess
           const sh = m.ctx.createLinearGradient(lx, ly, lx, ly + lh * 0.55);
           sh.addColorStop(0, 'rgba(20, 22, 26, 0.42)');
           sh.addColorStop(1, 'rgba(20, 22, 26, 0)');
@@ -286,7 +284,6 @@ function createMlynarska2FacadeSet(
           b.ctx.fillStyle = '#2e2e2e';
           b.ctx.fillRect(lx, ly, lw, lh);
 
-          // Tall French door inside loggia
           const wx = lx + lw * 0.16;
           const wy = ly + lh * 0.1;
           const ww = lw * 0.68;
@@ -303,23 +300,18 @@ function createMlynarska2FacadeSet(
           r.ctx.fillStyle = '#2c2c2c';
           r.ctx.fillRect(wx, wy, ww, wh);
 
-          // Night glow inside recessed loggia door
           if (rand() < 0.45) {
             const tone = rand();
             e.ctx.fillStyle = tone < 0.6 ? '#ffc766' : tone < 0.88 ? '#ffe5b2' : '#a0c8fa';
             e.ctx.fillRect(wx + 3, wy + 3, ww - 6, wh - 6);
           }
-
-          // Dark vertical steel picket railing flush across the front of the brick opening
           drawVerticalPickets(lx, ly + lh * 0.54, lw, lh * 0.46);
         } else {
-          // Off-white plaster wing: protruding balcony with dark anthracite slab fascia & picket rail
           const bx = cellX + cellW * 0.04;
           const by = cellY + cellH * 0.12;
           const bw = cellW * 0.92;
           const bh = cellH * 0.84;
 
-          // Tall double French door behind balcony
           const wx = bx + bw * 0.18;
           const wy = by + 4;
           const ww = bw * 0.64;
@@ -342,7 +334,6 @@ function createMlynarska2FacadeSet(
             e.ctx.fillRect(wx + 3, wy + 3, ww - 6, wh - 6);
           }
 
-          // Dark anthracite balcony slab fascia + cast shadow below
           const slabY = by + bh * 0.78;
           m.ctx.fillStyle = 'rgba(20,22,26,0.28)';
           m.ctx.fillRect(bx, slabY + 20, bw, 10);
@@ -350,21 +341,16 @@ function createMlynarska2FacadeSet(
           m.ctx.fillRect(bx, slabY, bw, 20);
           b.ctx.fillStyle = '#f2f2f2';
           b.ctx.fillRect(bx, slabY, bw, 20);
-
-          // Dark vertical steel picket railing
           drawVerticalPickets(bx + 2, by + bh * 0.44, bw - 4, bh * 0.34);
         }
       } else {
-        // Tall vertical French window with dark graphite frame & Juliet picket railing
         const ww = isWide ? cellW * 0.56 : cellW * 0.34;
         const wh = cellH * 0.72;
         const wx = cellX + (cellW - ww) * 0.5;
         const wy = cellY + cellH * 0.14;
 
-        // Subtle recessed brick/plaster reveal
         m.ctx.fillStyle = 'rgba(20,22,26,0.34)';
         m.ctx.fillRect(wx - 4, wy - 4, ww + 8, wh + 8);
-        // Dark graphite frame
         m.ctx.fillStyle = '#232830';
         m.ctx.fillRect(wx - 2, wy - 2, ww + 4, wh + 4);
         b.ctx.fillStyle = '#383838';
@@ -372,7 +358,6 @@ function createMlynarska2FacadeSet(
         r.ctx.fillStyle = '#2b2b2b';
         r.ctx.fillRect(wx + 2, wy + 2, ww - 4, wh - 4);
 
-        // Glass gradient + sky slash
         const gg = m.ctx.createLinearGradient(wx, wy, wx + ww, wy + wh);
         gg.addColorStop(0, '#495f75');
         gg.addColorStop(1, '#1e2934');
@@ -392,8 +377,6 @@ function createMlynarska2FacadeSet(
           m.ctx.fillStyle = '#232830';
           m.ctx.fillRect(wx + ww * 0.5 - 2, wy + 2, 4, wh - 4);
         }
-
-        // Juliet dark steel railing across lower half of tall French window
         drawVerticalPickets(wx - 2, wy + wh * 0.58, ww + 4, wh * 0.42);
 
         if (rand() < 0.42) {
@@ -417,10 +400,6 @@ function createMlynarska2FacadeSet(
   };
 }
 
-/**
- * Generates the iconic red diamond rooftop sign seen on the sharp NE wedge corner
- * of Młynarska 2 in polska-org.pl photo 11085822.
- */
 function createCornerSign(): THREE.Mesh {
   const c = document.createElement('canvas');
   c.width = 256;
@@ -446,21 +425,50 @@ function createCornerSign(): THREE.Mesh {
 
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
-  const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, side: THREE.DoubleSide });
-  const plane = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 4.4), mat);
-  return plane;
+  return new THREE.Mesh(
+    new THREE.PlaneGeometry(4.4, 4.4),
+    new THREE.MeshBasicMaterial({ map: tex, transparent: true, side: THREE.DoubleSide })
+  );
 }
 
 /**
- * Dedicated high-detail architectural hero builder for Młynarska 2
- * (Nowe Miasto Różanka, etap VII – Młynarska, ATAL S.A. / Biuro Projektów Maćków),
- * faithfully styled from real 2024 reference photos on polska-org.pl:
- * - East 7F wing & South 3F wing: warm reddish-terracotta brick + off-white recessed loggias
- * - West 7F wing & NW 5F bridge: off-white smooth plaster + dark-anthracite balconies
- * - Continuous 1-story dark charcoal ground-floor plinth with commercial storefronts
- * - Real 3D parapet coping walls + recessed slate-grey roof membrane
- * - Iconic NE wedge corner red diamond sign + rooftop penthouses/skylights/HVAC
- * - Glass entrance canopies, warm porch bulbs, and inner courtyard hedges/benches/trees
+ * Helper to place a point at fraction t along polygon edge a->b, offset outward by distOut meters.
+ */
+function edgePoint(
+  p1: PointXZ,
+  p2: PointXZ,
+  t: number,
+  distOut: number,
+  poly: PointXZ[]
+): { x: number; z: number; angle: number; nx: number; nz: number } {
+  const dx = p2[0] - p1[0];
+  const dz = p2[1] - p1[1];
+  const len = Math.max(1e-4, Math.hypot(dx, dz));
+  const mx = p1[0] + dx * t;
+  const mz = p1[1] + dz * t;
+  let nx = dz / len;
+  let nz = -dx / len;
+  if (pointInPoly(mx + nx * 1.2, mz + nz * 1.2, poly)) {
+    nx = -nx;
+    nz = -nz;
+  }
+  return { x: mx + nx * distOut, z: mz + nz * distOut, angle: Math.atan2(dz, dx), nx, nz };
+}
+
+/**
+ * Dedicated satellite-and-photo-matched architectural hero builder for Młynarska 2
+ * (Nowe Miasto Różanka, etap VII – Młynarska).
+ *
+ * Iteration 3 (from 0.15 m/px GUGiK HighResolution orthophoto + 5 polska-org.pl angles):
+ * 1. Sleek 7F rooftop spines (galvanized silver HVAC ducts, vents, blue-grey domed skylights)
+ *    replacing chunky generic elevator penthouses.
+ * 2. Light cream paved rooftop terrace decks on 3F South & 5F NW bridge with dark steel
+ *    pergolas, terrace railings, and skylight bays.
+ * 3. East Młynarska landscaped frontage: 4 warm mulch/ornamental shrub beds, 4 concrete
+ *    entrance paths, benches, bins, bike racks & curbside parallel parked cars.
+ * 4. South 3F private green lawn patios with neat divider fences + West green grass verge.
+ * 5. Real triangular inner courtyard with diagonal concrete walkways, lawn beds, round
+ *    ornamental shrub planters, benches, trees & warm night bollards.
  */
 export function buildMlynarska2Hero(b: BuildingData): BuiltHero {
   const group = new THREE.Group();
@@ -474,6 +482,7 @@ export function buildMlynarska2Hero(b: BuildingData): BuiltHero {
   const plasterTex = createMlynarska2FacadeSet('plaster', 29);
   const plinthTex = createMlynarska2FacadeSet('plinth', 43);
   const roofTex = createRoofTextureSet('membrane', 77);
+  const terraceTex = createTerracePavingTex();
 
   const brickWallMat = new THREE.MeshStandardMaterial({
     map: brickTex.map,
@@ -486,7 +495,6 @@ export function buildMlynarska2Hero(b: BuildingData): BuiltHero {
     emissiveMap: brickTex.emissiveMap,
     emissiveIntensity: 0,
   });
-
   const plasterWallMat = new THREE.MeshStandardMaterial({
     map: plasterTex.map,
     bumpMap: plasterTex.bumpMap,
@@ -498,7 +506,6 @@ export function buildMlynarska2Hero(b: BuildingData): BuiltHero {
     emissiveMap: plasterTex.emissiveMap,
     emissiveIntensity: 0,
   });
-
   const plinthMat = new THREE.MeshStandardMaterial({
     map: plinthTex.map,
     bumpMap: plinthTex.bumpMap,
@@ -510,9 +517,8 @@ export function buildMlynarska2Hero(b: BuildingData): BuiltHero {
     emissiveMap: plinthTex.emissiveMap,
     emissiveIntensity: 0,
   });
-
-  const roofMat = new THREE.MeshStandardMaterial({
-    color: '#5f646c',
+  const darkRoofMat = new THREE.MeshStandardMaterial({
+    color: '#555a62',
     map: roofTex.map,
     bumpMap: roofTex.bumpMap,
     bumpScale: 0.12,
@@ -520,31 +526,32 @@ export function buildMlynarska2Hero(b: BuildingData): BuiltHero {
     roughness: 1.0,
     metalness: 0.02,
   });
-
+  const terraceRoofMat = new THREE.MeshStandardMaterial({
+    color: '#e5dfd1',
+    map: terraceTex,
+    roughness: 0.92,
+    metalness: 0.01,
+  });
   const copingMat = new THREE.MeshStandardMaterial({
     color: '#2c3138',
     roughness: 0.68,
     metalness: 0.22,
   });
-  const brickParapetMat = new THREE.MeshStandardMaterial({
-    color: '#a86c56',
-    roughness: 0.9,
-    metalness: 0.02,
+  const brickParapetMat = new THREE.MeshStandardMaterial({ color: '#a86c56', roughness: 0.9 });
+  const plasterParapetMat = new THREE.MeshStandardMaterial({ color: '#dfddd7', roughness: 0.88 });
+  const ductMat = new THREE.MeshStandardMaterial({ color: '#b4bcc4', roughness: 0.5, metalness: 0.42 });
+  const hvacMat = new THREE.MeshStandardMaterial({ color: '#8d959e', roughness: 0.62, metalness: 0.28 });
+  const skylightMat = new THREE.MeshStandardMaterial({
+    color: '#6b94b8',
+    roughness: 0.18,
+    metalness: 0.35,
+    emissive: new THREE.Color('#ffbe55'),
+    emissiveIntensity: 0,
   });
-  const plasterParapetMat = new THREE.MeshStandardMaterial({
-    color: '#dfddd7',
-    roughness: 0.88,
-    metalness: 0.02,
-  });
-  const outlineMat = new THREE.LineBasicMaterial({
-    color: 0x181b20,
-    transparent: true,
-    opacity: 0.85,
-  });
+  const outlineMat = new THREE.LineBasicMaterial({ color: 0x181b20, transparent: true, opacity: 0.84 });
 
   const poly = b.polygon;
   const hitMeshes: THREE.Mesh[] = [];
-
   const wingParts =
     b.parts && b.parts.length > 0
       ? b.parts
@@ -552,23 +559,23 @@ export function buildMlynarska2Hero(b: BuildingData): BuiltHero {
 
   const getRoofHeightAt = (x: number, z: number): number => {
     for (const part of wingParts) {
-      if (pointInPoly(x, z, part.polygon)) {
-        return Math.max(4.0, part.height - 0.35);
-      }
+      if (pointInPoly(x, z, part.polygon)) return Math.max(4.0, part.height - 0.35);
     }
     return Math.max(4.0, b.height - 0.35);
   };
 
   for (const part of wingParts) {
     const isBrick = part.name.includes('East') || part.name.includes('South');
+    const isTerraceRoof = part.name.includes('South') || part.name.includes('NW');
     const upperWallMat = isBrick ? brickWallMat : plasterWallMat;
     const parapetMat = isBrick ? brickParapetMat : plasterParapetMat;
+    const roofMat = isTerraceRoof ? terraceRoofMat : darkRoofMat;
 
     const totalBodyH = Math.max(4.0, part.height - 0.35);
     const upperH = Math.max(2.0, totalBodyH - plinthH);
     const pShape = makeShapeFromPoly(part.polygon);
 
-    // 1. Dark anthracite ground-floor commercial plinth (0 -> 3.25 m)
+    // Ground-floor dark anthracite commercial plinth (0 -> 3.25 m)
     const gGeo = new THREE.ExtrudeGeometry(pShape, { depth: plinthH, bevelEnabled: false });
     gGeo.rotateX(-Math.PI / 2);
     const guv = gGeo.attributes.uv;
@@ -585,17 +592,23 @@ export function buildMlynarska2Hero(b: BuildingData): BuiltHero {
     hitMeshes.push(gMesh);
     group.add(new THREE.LineSegments(new THREE.EdgesGeometry(gGeo, 22), outlineMat));
 
-    // 2. Upper residential volume (brick on East/South, off-white plaster on West/NW)
+    // Upper residential volume (brick or off-white plaster; paved terrace roof on 3F & 5F!)
     const uGeo = new THREE.ExtrudeGeometry(pShape, { depth: upperH, bevelEnabled: false });
     uGeo.rotateX(-Math.PI / 2);
     const uuv = uGeo.attributes.uv;
+    const topG = uGeo.groups[0];
     const sideG = uGeo.groups[1];
+    if (topG && isTerraceRoof) {
+      for (let i = topG.start; i < topG.start + topG.count; i++) {
+        uuv.setXY(i, uuv.getX(i) / 8.0, uuv.getY(i) / 8.0);
+      }
+    }
     if (sideG) {
       for (let i = sideG.start; i < sideG.start + sideG.count; i++) {
         uuv.setXY(i, uuv.getX(i) / 15.5, uuv.getY(i) / 11.8);
       }
-      uuv.needsUpdate = true;
     }
+    uuv.needsUpdate = true;
 
     const uMesh = new THREE.Mesh(uGeo, [roofMat, upperWallMat]);
     uMesh.position.y = plinthH;
@@ -609,8 +622,8 @@ export function buildMlynarska2Hero(b: BuildingData): BuiltHero {
     uLines.position.y = plinthH;
     group.add(uLines);
 
-    // 3. Real 3D parapet wall + dark anodized coping rim on outer edges
-    const parapetThickness = 0.68;
+    // 3D parapet walls + dark metal coping (plus sleek steel terrace railings on 3F/5F!)
+    const parapetThickness = 0.62;
     const pPoly = part.polygon;
     for (let i = 0; i < pPoly.length; i++) {
       const [x1, z1] = pPoly[i];
@@ -627,14 +640,14 @@ export function buildMlynarska2Hero(b: BuildingData): BuiltHero {
         nx = -nx;
         nz = -nz;
       }
-      // Skip shared internal wing walls
       if (pointInPoly(mx - nx * 1.2, mz - nz * 1.2, poly)) continue;
 
-      const wGeo = new THREE.BoxGeometry(segLen + 0.14, parapetH, parapetThickness);
+      const ph = isTerraceRoof ? 0.55 : parapetH;
+      const wGeo = new THREE.BoxGeometry(segLen + 0.14, ph, parapetThickness);
       const pwMesh = new THREE.Mesh(wGeo, parapetMat);
       pwMesh.position.set(
         mx + nx * (parapetThickness * 0.45),
-        totalBodyH + parapetH / 2,
+        totalBodyH + ph / 2,
         mz + nz * (parapetThickness * 0.45)
       );
       pwMesh.rotation.y = -angle;
@@ -642,17 +655,128 @@ export function buildMlynarska2Hero(b: BuildingData): BuiltHero {
       pwMesh.receiveShadow = true;
       group.add(pwMesh);
 
-      const capGeo = new THREE.BoxGeometry(segLen + 0.24, 0.16, parapetThickness + 0.2);
-      const cap = new THREE.Mesh(capGeo, copingMat);
-      cap.position.set(pwMesh.position.x, totalBodyH + parapetH + 0.08, pwMesh.position.z);
+      const cap = new THREE.Mesh(
+        new THREE.BoxGeometry(segLen + 0.24, 0.14, parapetThickness + 0.18),
+        copingMat
+      );
+      cap.position.set(pwMesh.position.x, totalBodyH + ph + 0.07, pwMesh.position.z);
       cap.rotation.y = -angle;
       cap.castShadow = true;
-      cap.receiveShadow = true;
       group.add(cap);
+
+      // Extra steel terrace guardrail rising above low parapet on 3F & 5F terrace roofs
+      if (isTerraceRoof) {
+        const rail = new THREE.Mesh(new THREE.BoxGeometry(segLen + 0.1, 0.08, 0.1), copingMat);
+        rail.position.set(pwMesh.position.x, totalBodyH + ph + 0.62, pwMesh.position.z);
+        rail.rotation.y = -angle;
+        group.add(rail);
+      }
     }
   }
 
-  // 4. Iconic sharp NE wedge corner red diamond ATAL sign (matches polska-org.pl 11085822!)
+  // --- Improvement 1: Real sleek 7F rooftop spines (galvanized ducts, vents & blue domed skylights) ---
+  // East 7F wing spine runs along centerline from (-6, -12) -> (3, 46)
+  const addRoofSpine = (x1: number, z1: number, x2: number, z2: number, roofY: number, steps: number) => {
+    const dx = x2 - x1;
+    const dz = z2 - z1;
+    const len = Math.hypot(dx, dz);
+    const angle = Math.atan2(dz, dx);
+
+    // Long slim galvanized main duct trunk
+    const trunk = new THREE.Mesh(new THREE.BoxGeometry(len * 0.86, 0.55, 0.9), ductMat);
+    trunk.position.set((x1 + x2) / 2, roofY + 0.28, (z1 + z2) / 2);
+    trunk.rotation.y = -angle;
+    trunk.castShadow = true;
+    trunk.receiveShadow = true;
+    group.add(trunk);
+
+    for (let i = 0; i < steps; i++) {
+      const t = (i + 0.5) / steps;
+      const sx = x1 + dx * t;
+      const sz = z1 + dz * t;
+      if (!pointInPoly(sx, sz, poly)) continue;
+
+      if (i % 3 === 0) {
+        // Blue-grey domed skylight strip
+        const sky = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.48, 1.35), skylightMat);
+        sky.position.set(sx + (rand() - 0.5) * 1.4, roofY + 0.24, sz + (rand() - 0.5) * 1.4);
+        sky.rotation.y = -angle;
+        group.add(sky);
+      } else if (i % 3 === 1) {
+        // Compact silver HVAC chiller unit
+        const ac = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.95, 1.7), hvacMat);
+        ac.position.set(sx, roofY + 0.48, sz);
+        ac.rotation.y = -angle;
+        ac.castShadow = true;
+        ac.receiveShadow = true;
+        group.add(ac);
+      } else {
+        // Twin vertical exhaust stacks
+        for (const off of [-0.65, 0.65]) {
+          const vent = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.28, 1.35, 8), ductMat);
+          vent.position.set(sx - Math.sin(angle) * off, roofY + 0.68, sz + Math.cos(angle) * off);
+          vent.castShadow = true;
+          group.add(vent);
+        }
+      }
+    }
+  };
+  addRoofSpine(-5.5, -10.0, 2.2, 42.0, getRoofHeightAt(-1, 20), 9);
+  addRoofSpine(-46.0, 32.0, -24.0, 52.0, getRoofHeightAt(-35, 42), 5);
+  addRoofSpine(-48.0, 28.0, -27.0, 8.0, getRoofHeightAt(-38, 18), 5);
+
+  // --- Improvement 2: Real 3F South Wing & 5F NW Bridge rooftop terrace pergolas & penthouses ---
+  const addTerracePergola = (cx: number, cz: number, rot: number, w: number, d: number, roofY: number) => {
+    const pg = new THREE.Group();
+    pg.position.set(cx, roofY, cz);
+    pg.rotation.y = rot;
+
+    // Off-white recessed bulkhead room under one side
+    const bulk = new THREE.Mesh(new THREE.BoxGeometry(w * 0.42, 2.35, d * 0.72), plasterParapetMat);
+    bulk.position.set(-w * 0.24, 1.18, 0);
+    bulk.castShadow = true;
+    bulk.receiveShadow = true;
+    pg.add(bulk);
+    const bulkLines = new THREE.LineSegments(
+      new THREE.EdgesGeometry(bulk.geometry, 20),
+      new THREE.LineBasicMaterial({ color: 0x20242c, transparent: true, opacity: 0.55 })
+    );
+    bulkLines.position.copy(bulk.position);
+    pg.add(bulkLines);
+
+    // Dark steel pergola frame + skylight louvers over adjacent terrace
+    const beamH = 2.45;
+    for (const bx of [-0.02, w * 0.46]) {
+      for (const bz of [-d * 0.36, d * 0.36]) {
+        const post = new THREE.Mesh(new THREE.BoxGeometry(0.16, beamH, 0.16), copingMat);
+        post.position.set(bx, beamH / 2, bz);
+        pg.add(post);
+      }
+    }
+    const slats = 6;
+    for (let i = 0; i < slats; i++) {
+      const sz = -d * 0.34 + (i / (slats - 1)) * (d * 0.68);
+      const beam = new THREE.Mesh(new THREE.BoxGeometry(w * 0.52, 0.12, 0.14), copingMat);
+      beam.position.set(w * 0.22, beamH, sz);
+      beam.castShadow = true;
+      pg.add(beam);
+    }
+    const glass = new THREE.Mesh(
+      new THREE.BoxGeometry(w * 0.46, 0.08, d * 0.66),
+      skylightMat
+    );
+    glass.position.set(w * 0.22, beamH + 0.08, 0);
+    pg.add(glass);
+
+    group.add(pg);
+  };
+  // 3F South Wing (2 twin pergola/skylight decks seen directly in ortho_mlynarska2_closeup.jpg!)
+  addTerracePergola(-10.5, 69.5, 0.78, 10.5, 6.2, getRoofHeightAt(-10.5, 69.5));
+  addTerracePergola(-1.5, 61.2, 0.78, 9.2, 5.8, getRoofHeightAt(-1.5, 61.2));
+  // 5F NW Bridge terrace pergola deck
+  addTerracePergola(-21.0, 2.5, 0.78, 8.2, 5.2, getRoofHeightAt(-21.0, 2.5));
+
+  // Iconic NE wedge corner red diamond ATAL sign
   const neCorner = poly[18] ?? [-4.59, -22.02];
   const neRoofY = getRoofHeightAt(neCorner[0], neCorner[1] + 2);
   const cornerSign = createCornerSign();
@@ -660,18 +784,16 @@ export function buildMlynarska2Hero(b: BuildingData): BuiltHero {
   cornerSign.rotation.y = Math.PI * 0.36;
   group.add(cornerSign);
 
-  // 5. Protruding dark-anthracite balconies on the sharp NE wedge face (iconic detail from 11085822!)
+  // Stacked protruding dark-anthracite balconies on sharp NE wedge tip
   const bx1 = poly[17][0];
   const bz1 = poly[17][1];
   const bx2 = poly[18][0];
   const bz2 = poly[18][1];
-  const fdx = bx2 - bx1;
-  const fdz = bz2 - bz1;
-  const flen = Math.hypot(fdx, fdz);
+  const flen = Math.hypot(bx2 - bx1, bz2 - bz1);
   if (flen > 5) {
-    const fAng = Math.atan2(fdz, fdx);
-    let fnx = fdz / flen;
-    let fnz = -fdx / flen;
+    const fAng = Math.atan2(bz2 - bz1, bx2 - bx1);
+    let fnx = (bz2 - bz1) / flen;
+    let fnz = -(bx2 - bx1) / flen;
     const midX = (bx1 + bx2) / 2;
     const midZ = (bz1 + bz2) / 2;
     if (pointInPoly(midX + fnx * 1.2, midZ + fnz * 1.2, poly)) {
@@ -695,18 +817,148 @@ export function buildMlynarska2Hero(b: BuildingData): BuiltHero {
     }
   }
 
-  // 6. Rooftop architecture anchored to real stairwell entrance nodes
-  const pentMat = new THREE.MeshStandardMaterial({ color: '#e2e0da', roughness: 0.9 });
-  const pentCapMat = new THREE.MeshStandardMaterial({ color: '#31363e', roughness: 0.72, metalness: 0.18 });
-  const glassSkylightMat = new THREE.MeshStandardMaterial({
-    color: '#6b92b5',
-    roughness: 0.18,
-    metalness: 0.35,
-    emissive: new THREE.Color('#ffbe55'),
-    emissiveIntensity: 0,
-  });
-  const hvacMat = new THREE.MeshStandardMaterial({ color: '#9ea5ae', roughness: 0.65, metalness: 0.25 });
-  const ventMat = new THREE.MeshStandardMaterial({ color: '#3a3f46', roughness: 0.75 });
+  // --- Improvement 3: East Młynarska landscaped planting beds, walkways, benches, bike racks & curb-parked cars ---
+  const lawnMat = new THREE.MeshStandardMaterial({ color: '#7b9b5f', roughness: 0.96 });
+  const mulchMat = new THREE.MeshStandardMaterial({ color: '#7d6652', roughness: 0.98 });
+  const pathMat = new THREE.MeshStandardMaterial({ color: '#d0cbc0', roughness: 0.94 });
+  const shrubMat = new THREE.MeshStandardMaterial({ color: '#5b7a48', roughness: 0.92, flatShading: true });
+  const woodMat = new THREE.MeshStandardMaterial({ color: '#8f6f4a', roughness: 0.88 });
+  const binMat = new THREE.MeshStandardMaterial({ color: '#45504a', roughness: 0.78 });
+
+  // 4 rectangular mulch/ornamental shrub beds directly outside East wing [18]->[24]
+  const eastStart = poly[19];
+  const eastEnd = poly[24];
+  for (let i = 0; i < 4; i++) {
+    const t = 0.14 + i * 0.23;
+    const p = edgePoint(eastStart, eastEnd, t, 5.2, poly);
+    const bed = new THREE.Mesh(new THREE.BoxGeometry(10.5, 0.14, 4.2), mulchMat);
+    bed.position.set(p.x, 0.07, p.z);
+    bed.rotation.y = -p.angle;
+    bed.receiveShadow = true;
+    group.add(bed);
+
+    // Ornamental shrubs inside each bed
+    for (const sx of [-3.2, -0.8, 1.5, 3.6]) {
+      const sh = new THREE.Mesh(new THREE.IcosahedronGeometry(0.62 + rand() * 0.35, 0), shrubMat);
+      sh.position.set(
+        p.x + Math.cos(p.angle) * sx + (rand() - 0.5) * 0.5,
+        0.52,
+        p.z + Math.sin(p.angle) * sx + (rand() - 0.5) * 0.5
+      );
+      sh.scale.y = 0.65;
+      sh.castShadow = true;
+      group.add(sh);
+    }
+
+    // Crisp perpendicular concrete entrance path between beds
+    if (i < 3) {
+      const pp = edgePoint(eastStart, eastEnd, t + 0.115, 4.2, poly);
+      const walk = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.1, 7.6), pathMat);
+      walk.position.set(pp.x, 0.05, pp.z);
+      walk.rotation.y = -pp.angle;
+      walk.receiveShadow = true;
+      group.add(walk);
+    }
+  }
+
+  // Benches & waste bins flush along the East storefront promenade (2.1m outside wall)
+  for (const t of [0.22, 0.55, 0.82]) {
+    const p = edgePoint(poly[22], poly[24], t, 2.1, poly);
+    const fg = new THREE.Group();
+    fg.position.set(p.x, 0, p.z);
+    fg.rotation.y = -p.angle;
+    const bench = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.44, 0.55), woodMat);
+    bench.position.y = 0.34;
+    bench.castShadow = true;
+    fg.add(bench);
+    const back = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.4, 0.09), woodMat);
+    back.position.set(0, 0.66, -0.22);
+    fg.add(back);
+    for (const lx of [-0.82, 0.82]) {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.42, 0.48), copingMat);
+      leg.position.set(lx, 0.21, 0);
+      fg.add(leg);
+    }
+    const bin = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.2, 0.78, 7), binMat);
+    bin.position.set(1.65, 0.39, 0);
+    bin.castShadow = true;
+    fg.add(bin);
+    group.add(fg);
+  }
+
+  // 4 dark steel bike rack hoops right outside NE corner plaza
+  for (let i = 0; i < 4; i++) {
+    const p = edgePoint(poly[18], poly[19], 0.2 + i * 0.2, 2.6, poly);
+    const rack = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.76, 0.78), copingMat);
+    rack.position.set(p.x, 0.38, p.z);
+    rack.rotation.y = -p.angle;
+    rack.castShadow = true;
+    group.add(rack);
+  }
+
+  // Subtle curbside parallel parked cars right along Młynarska east frontage (matching ortho!)
+  const carArch = getCarArchetypes();
+  const cBodyMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.42, metalness: 0.22 });
+  const cTrimMat = new THREE.MeshStandardMaterial({ color: '#252b33', roughness: 0.45, metalness: 0.16 });
+  for (let i = 0; i < 5; i++) {
+    const cp = edgePoint(eastStart, eastEnd, 0.14 + i * 0.175, 11.4, poly);
+    const arch = carArch[pickCarKind(rand)];
+    const cm = new THREE.Mesh(
+      arch.bodyGeo,
+      cBodyMat.clone()
+    );
+    (cm.material as THREE.MeshStandardMaterial).color.set(
+      arch.palette[Math.floor(rand() * arch.palette.length)]
+    );
+    cm.position.set(cp.x, 0, cp.z);
+    cm.rotation.y = -cp.angle + (rand() < 0.3 ? Math.PI : 0);
+    cm.castShadow = true;
+    group.add(cm);
+    const tr = new THREE.Mesh(arch.trimGeo, cTrimMat);
+    tr.position.copy(cm.position);
+    tr.rotation.copy(cm.rotation);
+    tr.castShadow = true;
+    group.add(tr);
+  }
+
+  // --- Improvement 4: South 3F private green lawn patios & West plaster grass verge ---
+  const s1 = poly[24];
+  const s2 = poly[25];
+  const sLen = Math.hypot(s2[0] - s1[0], s2[1] - s1[1]);
+  const patioDist = 4.6;
+  const patioMid = edgePoint(s1, s2, 0.5, patioDist / 2, poly);
+  const patioLawn = new THREE.Mesh(new THREE.BoxGeometry(sLen * 0.88, 0.12, patioDist), lawnMat);
+  patioLawn.position.set(patioMid.x, 0.06, patioMid.z);
+  patioLawn.rotation.y = -patioMid.angle;
+  patioLawn.receiveShadow = true;
+  group.add(patioLawn);
+
+  // Outer low wooden fence + individual patio divider fences along south 3F apartments
+  const fMid = edgePoint(s1, s2, 0.5, patioDist, poly);
+  const fMain = new THREE.Mesh(new THREE.BoxGeometry(sLen * 0.88, 1.0, 0.14), woodMat);
+  fMain.position.set(fMid.x, 0.5, fMid.z);
+  fMain.rotation.y = -fMid.angle;
+  fMain.castShadow = true;
+  group.add(fMain);
+  for (const frac of [0.06, 0.35, 0.65, 0.94]) {
+    const end = edgePoint(s1, s2, frac, patioDist, poly);
+    const ret = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.0, patioDist), woodMat);
+    ret.position.set(end.x - end.nx * (patioDist / 2), 0.5, end.z - end.nz * (patioDist / 2));
+    ret.rotation.y = -end.angle;
+    ret.castShadow = true;
+    group.add(ret);
+  }
+
+  // Clean green grass verge framing West 7F plaster wing ([2]->[9])
+  const wMid = edgePoint(poly[2], poly[9], 0.5, 4.2, poly);
+  const wLen = Math.hypot(poly[9][0] - poly[2][0], poly[9][1] - poly[2][1]);
+  const westLawn = new THREE.Mesh(new THREE.BoxGeometry(wLen * 0.92, 0.1, 4.8), lawnMat);
+  westLawn.position.set(wMid.x, 0.05, wMid.z);
+  westLawn.rotation.y = -wMid.angle;
+  westLawn.receiveShadow = true;
+  group.add(westLawn);
+
+  // Glass entrance canopies + glowing porch bulbs + night storefront spill
   const canopyGlassMat = new THREE.MeshStandardMaterial({
     color: '#4c5f70',
     roughness: 0.22,
@@ -720,68 +972,6 @@ export function buildMlynarska2Hero(b: BuildingData): BuiltHero {
     emissiveIntensity: 0,
     roughness: 0.3,
   });
-
-  const pentSpots: { x: number; z: number }[] = [];
-  for (const e of b.entrances) {
-    if (!pentSpots.some((p) => Math.hypot(p.x - e.x, p.z - e.z) < 16)) {
-      pentSpots.push({ x: e.x, z: e.z });
-    }
-  }
-
-  for (const spot of pentSpots) {
-    const inward = nearestEdgePoint(spot.x, spot.z, poly);
-    const px = spot.x - inward.nx * (inward.dist < 3.5 ? 4.0 - inward.dist : 0);
-    const pz = spot.z - inward.nz * (inward.dist < 3.5 ? 4.0 - inward.dist : 0);
-    if (!pointInPoly(px, pz, poly)) continue;
-    const roofY = getRoofHeightAt(px, pz);
-
-    const w = 3.8 + rand() * 1.4;
-    const d = 3.1 + rand() * 1.0;
-    const h = 2.0 + rand() * 0.6;
-    const pGeo = new THREE.BoxGeometry(w, h, d);
-    const pMesh = new THREE.Mesh(pGeo, pentMat);
-    pMesh.position.set(px, roofY + h / 2, pz);
-    pMesh.castShadow = true;
-    pMesh.receiveShadow = true;
-    group.add(pMesh);
-    const pl = new THREE.LineSegments(
-      new THREE.EdgesGeometry(pGeo, 20),
-      new THREE.LineBasicMaterial({ color: 0x20242c, transparent: true, opacity: 0.65 })
-    );
-    pl.position.copy(pMesh.position);
-    group.add(pl);
-
-    const cap = new THREE.Mesh(new THREE.BoxGeometry(w + 0.45, 0.22, d + 0.45), pentCapMat);
-    cap.position.set(px, roofY + h + 0.11, pz);
-    cap.castShadow = true;
-    group.add(cap);
-
-    const skyGeo = new THREE.BoxGeometry(2.1, 0.36, 1.3);
-    const sky = new THREE.Mesh(skyGeo, glassSkylightMat);
-    sky.position.set(px + (w * 0.5 + 1.8) * (rand() < 0.5 ? 1 : -1), roofY + 0.18, pz);
-    if (pointInPoly(sky.position.x, sky.position.z, poly) && Math.abs(getRoofHeightAt(sky.position.x, sky.position.z) - roofY) < 0.5) {
-      group.add(sky);
-      const sl = new THREE.LineSegments(
-        new THREE.EdgesGeometry(skyGeo, 20),
-        new THREE.LineBasicMaterial({ color: 0x1f262e, transparent: true, opacity: 0.6 })
-      );
-      sl.position.copy(sky.position);
-      group.add(sl);
-    }
-
-    const ac = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.85, 1.0), hvacMat);
-    ac.position.set(px, roofY + 0.42, pz + d * 0.5 + 1.5);
-    if (pointInPoly(ac.position.x, ac.position.z, poly) && Math.abs(getRoofHeightAt(ac.position.x, ac.position.z) - roofY) < 0.5) {
-      ac.castShadow = true;
-      group.add(ac);
-    }
-    const vent = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.2, 1.4, 7), ventMat);
-    vent.position.set(px + 1.1, roofY + h + 0.65, pz - 0.5);
-    vent.castShadow = true;
-    group.add(vent);
-  }
-
-  // 7. Glass entrance canopies + glowing porch bulbs + warm storefront sidewalk spill at night
   const spillCanvas = document.createElement('canvas');
   spillCanvas.width = 64;
   spillCanvas.height = 64;
@@ -792,9 +982,8 @@ export function buildMlynarska2Hero(b: BuildingData): BuiltHero {
   sg.addColorStop(1, 'rgba(255, 180, 80, 0)');
   sctx.fillStyle = sg;
   sctx.fillRect(0, 0, 64, 64);
-  const spillTex = new THREE.CanvasTexture(spillCanvas);
   const spillMat = new THREE.MeshBasicMaterial({
-    map: spillTex,
+    map: new THREE.CanvasTexture(spillCanvas),
     transparent: true,
     depthWrite: false,
     blending: THREE.AdditiveBlending,
@@ -832,7 +1021,53 @@ export function buildMlynarska2Hero(b: BuildingData): BuiltHero {
     group.add(spill);
   }
 
-  // 8. Amber hero highlight border at ground level
+  // --- Improvement 5: Real triangular inner courtyard plaza (walkways, lawn beds, shrubs, benches, trees) ---
+  // Paved courtyard walkways matching ortho_mlynarska2_closeup.jpg
+  const cw1 = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.1, 34.0), pathMat);
+  cw1.position.set(-16.0, 0.05, 38.0);
+  cw1.rotation.y = 0.62;
+  cw1.receiveShadow = true;
+  group.add(cw1);
+  const cw2 = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.1, 22.0), pathMat);
+  cw2.position.set(-11.5, 0.05, 33.5);
+  cw2.rotation.y = -0.35;
+  cw2.receiveShadow = true;
+  group.add(cw2);
+
+  // Two green courtyard lawn triangles & ornamental shrub clusters
+  const lawn1 = new THREE.Mesh(new THREE.BoxGeometry(11.0, 0.12, 13.0), lawnMat);
+  lawn1.position.set(-19.5, 0.06, 30.0);
+  lawn1.rotation.y = 0.6;
+  lawn1.receiveShadow = true;
+  group.add(lawn1);
+  const roundBed = new THREE.Mesh(new THREE.CylinderGeometry(3.4, 3.6, 0.18, 12), mulchMat);
+  roundBed.position.set(-14.5, 0.09, 25.0);
+  roundBed.receiveShadow = true;
+  group.add(roundBed);
+
+  const trunkMat = new THREE.MeshStandardMaterial({ color: '#6b5542', roughness: 0.95 });
+  const crownMat = new THREE.MeshStandardMaterial({ color: '#6b8c52', roughness: 0.9, flatShading: true });
+  for (const [tx, tz] of [[-21.0, 32.0], [-14.2, 24.8], [-11.8, 40.5]]) {
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.25, 2.5, 6), trunkMat);
+    trunk.position.set(tx, 1.25, tz);
+    trunk.castShadow = true;
+    group.add(trunk);
+    const crown = new THREE.Mesh(new THREE.IcosahedronGeometry(1.95, 0), crownMat);
+    crown.position.set(tx, 3.3, tz);
+    crown.castShadow = true;
+    crown.receiveShadow = true;
+    group.add(crown);
+  }
+  for (const [bx, bz] of [[-17.2, 35.8], [-12.8, 30.5]]) {
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.12, 1.0, 6), copingMat);
+    post.position.set(bx, 0.5, bz);
+    group.add(post);
+    const top = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.2, 6), porchGlowMat);
+    top.position.set(bx, 1.05, bz);
+    group.add(top);
+  }
+
+  // Amber hero outline at ground level
   const ringPts = [...poly, poly[0]].map(([x, z]) => new THREE.Vector3(x, 0.18, z));
   group.add(
     new THREE.Line(
@@ -840,71 +1075,6 @@ export function buildMlynarska2Hero(b: BuildingData): BuiltHero {
       new THREE.LineBasicMaterial({ color: 0xf0b429, transparent: true, opacity: 0.95 })
     )
   );
-
-  // 9. Inner courtyard micro-details (hedges, benches, bollards, trees)
-  const xs = poly.map((p) => p[0]);
-  const zs = poly.map((p) => p[1]);
-  const hedgeMat = new THREE.MeshStandardMaterial({ color: '#617d4f', roughness: 0.94, flatShading: true });
-  const benchMat = new THREE.MeshStandardMaterial({ color: '#8f6f4c', roughness: 0.85 });
-  const bollardPoleMat = new THREE.MeshStandardMaterial({ color: '#393e46', roughness: 0.7 });
-
-  const courtyardPts: PointXZ[] = [];
-  for (let gx = Math.min(...xs) + 8; gx < Math.max(...xs) - 8; gx += 7.5) {
-    for (let gz = Math.min(...zs) + 8; gz < Math.max(...zs) - 8; gz += 7.5) {
-      if (!pointInPoly(gx, gz, poly)) {
-        let enclosed = 0;
-        for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-          for (let step = 4; step <= 32; step += 4) {
-            if (pointInPoly(gx + dx * step, gz + dz * step, poly)) {
-              enclosed++;
-              break;
-            }
-          }
-        }
-        if (enclosed >= 3 && gx > -34 && gx < -4 && gz > 12 && gz < 52) courtyardPts.push([gx, gz]);
-      }
-    }
-  }
-
-  courtyardPts.slice(0, 10).forEach(([cx, cz], idx) => {
-    if (idx % 3 === 0) {
-      const hedge = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.95, 1.3), hedgeMat);
-      hedge.position.set(cx, 0.48, cz);
-      hedge.rotation.y = (idx % 2) * (Math.PI / 2);
-      hedge.castShadow = true;
-      hedge.receiveShadow = true;
-      group.add(hedge);
-    } else if (idx % 3 === 1) {
-      const bench = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.45, 0.65), benchMat);
-      bench.position.set(cx, 0.28, cz);
-      bench.rotation.y = 0.6;
-      bench.castShadow = true;
-      group.add(bench);
-    } else {
-      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.12, 1.05, 6), bollardPoleMat);
-      post.position.set(cx, 0.52, cz);
-      group.add(post);
-      const top = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.2, 6), porchGlowMat);
-      top.position.set(cx, 1.08, cz);
-      group.add(top);
-    }
-  });
-
-  const trunkMat = new THREE.MeshStandardMaterial({ color: '#6b5542', roughness: 0.95 });
-  const crownMat = new THREE.MeshStandardMaterial({ color: '#75935f', roughness: 0.9, flatShading: true });
-  courtyardPts
-    .filter((_, i) => i === 2 || i === 5 || i === 8)
-    .forEach(([tx, tz]) => {
-      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.28, 2.6, 6), trunkMat);
-      trunk.position.set(tx, 1.3, tz);
-      trunk.castShadow = true;
-      group.add(trunk);
-      const crown = new THREE.Mesh(new THREE.IcosahedronGeometry(2.1, 0), crownMat);
-      crown.position.set(tx, 3.4, tz);
-      crown.castShadow = true;
-      crown.receiveShadow = true;
-      group.add(crown);
-    });
 
   let currentMode: LightingMode = 'day';
   let isHovered = false;
@@ -915,27 +1085,31 @@ export function buildMlynarska2Hero(b: BuildingData): BuiltHero {
     brickWallMat.emissiveIntensity = em;
     plasterWallMat.emissiveIntensity = em;
     plinthMat.emissiveIntensity = mode === 'night' ? 1.35 : mode === 'dusk' ? 0.55 : 0;
-    glassSkylightMat.emissiveIntensity = mode === 'night' ? 0.65 : mode === 'dusk' ? 0.25 : 0;
+    skylightMat.emissiveIntensity = mode === 'night' ? 0.65 : mode === 'dusk' ? 0.25 : 0;
     porchGlowMat.emissiveIntensity = mode === 'night' ? 2.8 : mode === 'dusk' ? 1.2 : 0;
     spillMat.opacity = mode === 'night' ? 0.72 : mode === 'dusk' ? 0.35 : 0;
     if (!isHovered) {
       outlineMat.color.setHex(mode === 'night' ? 0x0b0e14 : 0x181b20);
-      outlineMat.opacity = mode === 'night' ? 0.85 : 0.85;
+      outlineMat.opacity = mode === 'night' ? 0.85 : 0.84;
     }
   };
 
   const setHovered = (hovered: boolean) => {
     isHovered = hovered;
     if (hovered) {
-      roofMat.emissive.setHex(0xf0b429);
-      roofMat.emissiveIntensity = 0.22;
+      darkRoofMat.emissive.setHex(0xf0b429);
+      darkRoofMat.emissiveIntensity = 0.2;
+      terraceRoofMat.emissive.setHex(0xf0b429);
+      terraceRoofMat.emissiveIntensity = 0.2;
       outlineMat.color.setHex(0xf0b429);
       outlineMat.opacity = 1.0;
     } else {
-      roofMat.emissive.setHex(0x000000);
-      roofMat.emissiveIntensity = 0;
+      darkRoofMat.emissive.setHex(0x000000);
+      darkRoofMat.emissiveIntensity = 0;
+      terraceRoofMat.emissive.setHex(0x000000);
+      terraceRoofMat.emissiveIntensity = 0;
       outlineMat.color.setHex(currentMode === 'night' ? 0x0b0e14 : 0x181b20);
-      outlineMat.opacity = currentMode === 'night' ? 0.85 : 0.85;
+      outlineMat.opacity = currentMode === 'night' ? 0.85 : 0.84;
     }
   };
 

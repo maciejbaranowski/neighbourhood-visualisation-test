@@ -167,6 +167,24 @@ function buildTramInfrastructure(group: THREE.Group): void {
     const pts = mastPositions.map((p) => new THREE.Vector3(p.x + perp.x * wOff, 5.75, p.y + perp.y * wOff));
     group.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), wireMat));
   }
+
+  // Twin neat clipped dark-green hedge strips running down outer edges of Żmigrodzka's median
+  // (directly visible in 0.15 m/px GUGiK HighResolution orthophoto!)
+  const hedgeMat = new THREE.MeshStandardMaterial({ color: '#4c6c41', roughness: 0.94, flatShading: true });
+  for (const hOff of [-6.8, 6.8]) {
+    for (let d = 18; d < totalLen - 16; d += 32) {
+      // Leave clean gaps at Kępińska (z≈-45, d≈410) & Kamieńskiego (z≈325, d≈28) stops
+      const pos = pStart.clone().addScaledVector(dir, d).addScaledVector(perp, hOff);
+      if (pos.y > -68 && pos.y < -28) continue;
+      if (pos.y > 296 && pos.y < 352) continue;
+      const hSeg = new THREE.Mesh(new THREE.BoxGeometry(24.0, 0.95, 1.15), hedgeMat);
+      hSeg.position.set(pos.x, 0.48, pos.y);
+      hSeg.rotation.y = -trackAngle;
+      hSeg.castShadow = true;
+      hSeg.receiveShadow = true;
+      group.add(hSeg);
+    }
+  }
 }
 
 /**
@@ -358,108 +376,6 @@ function sampleOrthoGreenery(
     }
   }
   return { trees: newTrees, shrubs };
-}
-
-/**
- * Places sidewalk benches, waste bins, bike racks & wooden patio fences
- * computed EXACTLY along Młynarska 2's real OSM wall edges (zero floating / road overlap!).
- */
-function buildStreetFurniture(group: THREE.Group, data: SceneData): void {
-  const anchor = data.buildings.find((b) => b.isAnchor);
-  if (!anchor || anchor.polygon.length < 26) return;
-  const poly = anchor.polygon;
-
-  const metalMat = new THREE.MeshStandardMaterial({ color: '#333942', roughness: 0.65, metalness: 0.25 });
-  const woodMat = new THREE.MeshStandardMaterial({ color: '#8f6f4a', roughness: 0.88 });
-  const binMat = new THREE.MeshStandardMaterial({ color: '#45504a', roughness: 0.78 });
-
-  // Helper: place point at fraction t along edge a->b, offset outward by distOut meters
-  const placeOnEdge = (
-    p1: PointXZ,
-    p2: PointXZ,
-    t: number,
-    distOut: number
-  ): { x: number; z: number; angle: number; nx: number; nz: number } => {
-    const dx = p2[0] - p1[0];
-    const dz = p2[1] - p1[1];
-    const len = Math.max(1e-4, Math.hypot(dx, dz));
-    const mx = p1[0] + dx * t;
-    const mz = p1[1] + dz * t;
-    // Outward normal away from interior of Młynarska 2
-    let nx = dz / len;
-    let nz = -dx / len;
-    if (pointInPoly(mx + nx * 1.2, mz + nz * 1.2, poly)) {
-      nx = -nx;
-      nz = -nz;
-    }
-    return {
-      x: mx + nx * distOut,
-      z: mz + nz * distOut,
-      angle: Math.atan2(dz, dx),
-      nx,
-      nz,
-    };
-  };
-
-  // 1. East storefront promenade (edge [22]->[24] along Młynarska sidewalk, 2.2m outside wall)
-  const eastStart = poly[22];
-  const eastEnd = poly[24];
-  for (const t of [0.22, 0.55, 0.82]) {
-    const p = placeOnEdge(eastStart, eastEnd, t, 2.2);
-    const fg = new THREE.Group();
-    fg.position.set(p.x, 0, p.z);
-    fg.rotation.y = -p.angle;
-
-    const bench = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.44, 0.55), woodMat);
-    bench.position.y = 0.34;
-    bench.castShadow = true;
-    fg.add(bench);
-    const back = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.4, 0.09), woodMat);
-    back.position.set(0, 0.66, -0.22);
-    fg.add(back);
-    for (const lx of [-0.82, 0.82]) {
-      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.42, 0.48), metalMat);
-      leg.position.set(lx, 0.21, 0);
-      fg.add(leg);
-    }
-    const bin = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.2, 0.78, 7), binMat);
-    bin.position.set(1.65, 0.39, 0);
-    bin.castShadow = true;
-    fg.add(bin);
-    group.add(fg);
-  }
-
-  // 2. Bike rack hoops right on the NE corner plaza (2.6m outside edge [18]->[19])
-  for (let i = 0; i < 4; i++) {
-    const p = placeOnEdge(poly[18], poly[19], 0.2 + i * 0.2, 2.6);
-    const rack = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.76, 0.78), metalMat);
-    rack.position.set(p.x, 0.38, p.z);
-    rack.rotation.y = -p.angle;
-    rack.castShadow = true;
-    group.add(rack);
-  }
-
-  // 3. Low wooden residential patio fence strictly parallel to south 3F wall [24]->[25]!
-  const s1 = poly[24];
-  const s2 = poly[25];
-  const sLen = Math.hypot(s2[0] - s1[0], s2[1] - s1[1]);
-  const patioDist = 2.8;
-  const fMid = placeOnEdge(s1, s2, 0.5, patioDist);
-  const fLeft = placeOnEdge(s1, s2, 0.08, patioDist);
-  const fRight = placeOnEdge(s1, s2, 0.92, patioDist);
-  const fMain = new THREE.Mesh(new THREE.BoxGeometry(sLen * 0.84, 1.0, 0.14), woodMat);
-  fMain.position.set(fMid.x, 0.5, fMid.z);
-  fMain.rotation.y = -fMid.angle;
-  fMain.castShadow = true;
-  group.add(fMain);
-  // Short return end fences back to the building wall
-  for (const end of [fLeft, fRight]) {
-    const ret = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.0, patioDist), woodMat);
-    ret.position.set(end.x - end.nx * (patioDist / 2), 0.5, end.z - end.nz * (patioDist / 2));
-    ret.rotation.y = -end.angle;
-    ret.castShadow = true;
-    group.add(ret);
-  }
 }
 
 export { createSkyDome };
@@ -750,7 +666,8 @@ export function createProps(
   // --- 4. Raised MPK tram stops, catenary masts/wires, traffic signals, benches & fences ---
   buildTramInfrastructure(group);
   buildTrafficSignals(group);
-  buildStreetFurniture(group, data);
+  // Młynarska 2's promenade benches, bike racks, landscaped beds, patio lawns & fences
+  // are now built directly inside src/hero.ts (avoiding duplicate geometry!).
 
   const setLightingMode = (mode: LightingMode) => {
     bulbMat.emissiveIntensity = mode === 'night' ? 3.2 : mode === 'dusk' ? 1.4 : 0;
