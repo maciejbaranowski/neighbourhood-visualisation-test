@@ -922,25 +922,26 @@ export function buildMlynarska2Hero(b: BuildingData): BuiltHero {
   }
 
   // --- Improvement 4: South 3F private green lawn patios & West plaster grass verge ---
+  // Leave the SW corner near [25]->[26] open for the real underground garage ramp (OSM service 1466011710)!
   const s1 = poly[24];
   const s2 = poly[25];
   const sLen = Math.hypot(s2[0] - s1[0], s2[1] - s1[1]);
   const patioDist = 4.6;
-  const patioMid = edgePoint(s1, s2, 0.5, patioDist / 2, poly);
-  const patioLawn = new THREE.Mesh(new THREE.BoxGeometry(sLen * 0.88, 0.12, patioDist), lawnMat);
+  const patioMid = edgePoint(s1, s2, 0.39, patioDist / 2, poly);
+  const patioLawn = new THREE.Mesh(new THREE.BoxGeometry(sLen * 0.66, 0.12, patioDist), lawnMat);
   patioLawn.position.set(patioMid.x, 0.06, patioMid.z);
   patioLawn.rotation.y = -patioMid.angle;
   patioLawn.receiveShadow = true;
   group.add(patioLawn);
 
   // Outer low wooden fence + individual patio divider fences along south 3F apartments
-  const fMid = edgePoint(s1, s2, 0.5, patioDist, poly);
-  const fMain = new THREE.Mesh(new THREE.BoxGeometry(sLen * 0.88, 1.0, 0.14), woodMat);
+  const fMid = edgePoint(s1, s2, 0.39, patioDist, poly);
+  const fMain = new THREE.Mesh(new THREE.BoxGeometry(sLen * 0.66, 1.0, 0.14), woodMat);
   fMain.position.set(fMid.x, 0.5, fMid.z);
   fMain.rotation.y = -fMid.angle;
   fMain.castShadow = true;
   group.add(fMain);
-  for (const frac of [0.06, 0.35, 0.65, 0.94]) {
+  for (const frac of [0.06, 0.28, 0.5, 0.72]) {
     const end = edgePoint(s1, s2, frac, patioDist, poly);
     const ret = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.0, patioDist), woodMat);
     ret.position.set(end.x - end.nx * (patioDist / 2), 0.5, end.z - end.nz * (patioDist / 2));
@@ -948,6 +949,67 @@ export function buildMlynarska2Hero(b: BuildingData): BuiltHero {
     ret.castShadow = true;
     group.add(ret);
   }
+
+  // --- Underground Garage Entrance on SW face [25]->[26] (aligned to OSM driveway 1466011710!) ---
+  const gEdge = edgePoint(poly[25], poly[26], 0.42, 0.12, poly);
+  const garageGroup = new THREE.Group();
+  garageGroup.position.set(gEdge.x, 0, gEdge.z);
+  // Local +Z points straight outward along the driveway toward Młynarska street
+  garageGroup.rotation.y = Math.atan2(gEdge.nx, gEdge.nz);
+
+  const garDoorMat = new THREE.MeshStandardMaterial({ color: '#2b3038', roughness: 0.58, metalness: 0.35 });
+  const garFrameMat = new THREE.MeshStandardMaterial({ color: '#1a1e24', roughness: 0.7 });
+  const garWallMat = new THREE.MeshStandardMaterial({ color: '#8e8c86', roughness: 0.92 });
+  const warnMat = new THREE.MeshStandardMaterial({ color: '#e5b22a', roughness: 0.65 });
+  const garGreenMat = new THREE.MeshStandardMaterial({
+    color: '#22c55e',
+    emissive: new THREE.Color('#22c55e'),
+    emissiveIntensity: 0.9,
+  });
+
+  // Recessed roller garage door + dark surround frame
+  const dFrame = new THREE.Mesh(new THREE.BoxGeometry(5.2, 2.75, 0.34), garFrameMat);
+  dFrame.position.set(0, 1.38, 0.08);
+  garageGroup.add(dFrame);
+  const dPanel = new THREE.Mesh(new THREE.BoxGeometry(4.6, 2.45, 0.22), garDoorMat);
+  dPanel.position.set(0, 1.24, 0.2);
+  garageGroup.add(dPanel);
+  // Horizontal roller-shutter ribs on garage door
+  for (let ry = 0.45; ry < 2.4; ry += 0.38) {
+    const rib = new THREE.Mesh(new THREE.BoxGeometry(4.56, 0.05, 0.06), garFrameMat);
+    rib.position.set(0, ry, 0.32);
+    garageGroup.add(rib);
+  }
+  // Yellow/black height-clearance warning header bar
+  const warnBar = new THREE.Mesh(new THREE.BoxGeometry(4.8, 0.18, 0.2), warnMat);
+  warnBar.position.set(0, 2.66, 0.28);
+  garageGroup.add(warnBar);
+  // Small garage entry green signal light
+  const gLight = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.46, 0.18), garFrameMat);
+  gLight.position.set(2.95, 2.3, 0.28);
+  garageGroup.add(gLight);
+  const gBulb = new THREE.Mesh(new THREE.SphereGeometry(0.09, 6, 5), garGreenMat);
+  gBulb.position.set(2.95, 2.3, 0.39);
+  garageGroup.add(gBulb);
+
+  // Flanking concrete ramp retaining walls + dark safety guardrails + sloped apron
+  const rampLen = 7.4;
+  for (const sx of [-2.75, 2.75]) {
+    const wall = new THREE.Mesh(new THREE.BoxGeometry(0.32, 1.05, rampLen), garWallMat);
+    wall.position.set(sx, 0.52, rampLen / 2 + 0.15);
+    wall.castShadow = true;
+    wall.receiveShadow = true;
+    garageGroup.add(wall);
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, rampLen), copingMat);
+    rail.position.set(sx, 1.25, rampLen / 2 + 0.15);
+    garageGroup.add(rail);
+  }
+  const rampApron = new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.08, rampLen + 1.2), pathMat);
+  rampApron.position.set(0, 0.04, rampLen / 2 + 0.4);
+  rampApron.receiveShadow = true;
+  garageGroup.add(rampApron);
+
+  group.add(garageGroup);
 
   // Clean green grass verge framing West 7F plaster wing ([2]->[9])
   const wMid = edgePoint(poly[2], poly[9], 0.5, 4.2, poly);
@@ -1087,6 +1149,7 @@ export function buildMlynarska2Hero(b: BuildingData): BuiltHero {
     plinthMat.emissiveIntensity = mode === 'night' ? 1.35 : mode === 'dusk' ? 0.55 : 0;
     skylightMat.emissiveIntensity = mode === 'night' ? 0.65 : mode === 'dusk' ? 0.25 : 0;
     porchGlowMat.emissiveIntensity = mode === 'night' ? 2.8 : mode === 'dusk' ? 1.2 : 0;
+    garGreenMat.emissiveIntensity = mode === 'night' ? 2.4 : mode === 'dusk' ? 1.5 : 0.9;
     spillMat.opacity = mode === 'night' ? 0.72 : mode === 'dusk' ? 0.35 : 0;
     if (!isHovered) {
       outlineMat.color.setHex(mode === 'night' ? 0x0b0e14 : 0x181b20);
